@@ -1,5 +1,5 @@
 diff --git a/builder/core.mjs b/builder/core.mjs
-index c5fe99b2..3417c3f1 100644
+index 647db188..2acafa15 100644
 --- a/builder/core.mjs
 +++ b/builder/core.mjs
 @@ -11,7 +11,7 @@ export const selectArtwork = Graphics.selectArtwork;
@@ -12,10 +12,10 @@ index c5fe99b2..3417c3f1 100644
  const check = requireThat;
  const utf8 = new TextEncoder();
 diff --git a/docs/extensions.md b/docs/extensions.md
-index 3954ea7a..3a477d88 100644
+index 8b03fc85..4c3a6ec5 100644
 --- a/docs/extensions.md
 +++ b/docs/extensions.md
-@@ -344,6 +344,7 @@ value (one without a value chooses the default); a capability without a setting,
+@@ -352,6 +352,7 @@ value (one without a value chooses the default); a capability without a setting,
  | `hot_code` | | Copies the stock code regions of the collection's plan into L1 code memory and links each machine's audio code first ([CPU capabilities](cpu-capabilities.md#hot_code)). Experimental, never measured on a device; a build capability: `sdk.py build` and the builder (with the SDK's shipped plan for `cpu`, otherwise the collection's plan or the shipped one; a build that cannot apply it stops), never `settings apply`. |
  | `fast_memory` | | Stock's mix buses and engine state in L1 data memory instead of cached DDR ([CPU capabilities](cpu-capabilities.md#fast_memory)). Experimental; a build capability: chosen by `sdk.py build` or the builder, never by `settings apply`. |
  | `aux_brain` | | The Brain also transposes and snaps the notes of the MIDI and CV aux tracks, as it does an instrument track's: sequenced steps, keys and MIDI in, at each note's start ([Aux Brain](#aux-brain)). A build capability: `sdk.py build` or the builder, never `settings apply`. |
@@ -146,259 +146,356 @@ index 52af9e84..b5374e88 100644
      }
    ],
    "compiler": "bfin-elf-gcc 8.0.0 (deanm1278/blackfin-plus-gnu e4408a1) + toolchain/gcc patches",
-diff --git a/sdk/platform/opxy-1.2.1/odd_meter.cpp b/sdk/platform/opxy-1.2.1/odd_meter.cpp
+diff --git a/sdk/platform/opxy-1.2.1/player/OddMeter.cpp b/sdk/platform/opxy-1.2.1/player/OddMeter.cpp
 new file mode 100644
-index 00000000..82776d14
+index 00000000..5ca24d56
 --- /dev/null
-+++ b/sdk/platform/opxy-1.2.1/odd_meter.cpp
-@@ -0,0 +1,125 @@
-+// The odd_meter capability (drop steps in odd meter): stock 1.2.1 always runs a
-+// 16-step bar. The time signature is the low nibble of byte 0x1f of the live
-+// project header (stock's getter 8d584418).
++++ b/sdk/platform/opxy-1.2.1/player/OddMeter.cpp
+@@ -0,0 +1,168 @@
++/// @file
++// The odd_meter capability (drop steps in odd meter, docs/extensions.md): stock 1.2.1 always
++// runs a 16-step bar. The time signature is the low nibble of byte 0x1f of the live project
++// header (stock's getter 8d584418).
 +//
 +// The profile hooks:
-+//  - 8d5ab800 (function entry, jump): returns a playback-only copy of the
-+//    pattern notes with the notes in each bar's dropped steps removed. Later
-+//    bars keep their stock positions.
-+//  - 8d5ab82c (function entry, jump): advances the track player's position.
-+//    A position inside a bar's dropped steps maps to the next bar's step 1, so
-+//    each bar plays only its first steps and the dropped steps take no time.
-+//    A position at the pattern end snaps to the stock loop length so stock
-+//    wraps it to zero.
-+//  - 8d5ac630, 8d592f8c and L1 11a0ac16/ada0/af46/b05e (calls to 8d586b50):
-+//    the default sixteenth-note step scale becomes eighth-note timing for 5/4
-+//    and 12/8, when the track still has stock's default 1/1 scale.
-+//  - L1 11a0a770 (the pattern-record call inside stock's loop-duration function
-+//    11a0a740): the returned record carries the effective played length and
-+//    scale, so the transport and metronome loop duration wraps after the
-+//    played bars instead of the raw 16-step bars. Both callers of 11a0a740 use
-+//    it.
++//  - 8d5ab800 (function entry, jump): returns a playback-only copy of the pattern notes with
++//    the notes in each bar's dropped steps removed. Later bars keep their stock positions.
++//  - 8d5ab82c (function entry, jump): advances the track player's position. A position inside a
++//    bar's dropped steps maps to the next bar's step 1, so each bar plays only its first steps
++//    and the dropped steps take no time. A position at the pattern end snaps to the stock loop
++//    length so stock wraps it to zero.
++//  - 8d5ac630, 8d592f8c and L1 11a0ac16/ada0/af46/b05e (calls to 8d586b50): the default
++//    sixteenth-note step scale becomes eighth-note timing for 5/4 and 12/8, when the track
++//    still has stock's default 1/1 scale.
++//  - L1 11a0a770 (the pattern-record call inside stock's loop-duration function 11a0a740): the
++//    returned record carries the effective played length and scale, so the transport and
++//    metronome loop duration wraps after the played bars instead of the raw 16-step bars. Both
++//    callers of 11a0a740 use it.
 +//
-+// No project or pattern bytes are changed; the stock editor and saver keep
-+// their 16-step bar layout.
-+#include "odd_meter.hpp"
-+#include "stock.hpp"
++// No project or pattern bytes are changed; the stock editor and saver keep their 16-step bar
++// layout.
++#include "OddMeter.hpp"
 +
-+namespace opxy { namespace platform { namespace odd_meter {
++#include <opxy/core/Types.hpp>
++
++#include "../runtime/Stock.hpp"
++
++namespace opxy {
++namespace platform {
++namespace odd_meter {
 +namespace {
 +
-+const u32 kScale = 0x8d586b50;
-+const u32 kNotes = 0x8d5875c8;
-+const u32 kRawLength = 0x8d586800;
-+const u32 kTrackOffset = 0x194;
-+const u32 kPositionOffset = 0x198;
-+const u32 kPatternRecord = 0x8d586014;
-+const u32 kTrigger = 0x8d5ac4d8;
++constexpr u32 kScale = 0x8d586b50;
++constexpr u32 kNotes = 0x8d5875c8;
++constexpr u32 kRawLength = 0x8d586800;
++constexpr u32 kTrackOffset = 0x194;
++constexpr u32 kPositionOffset = 0x198;
++constexpr u32 kPatternRecord = 0x8d586014;
++constexpr u32 kTrigger = 0x8d5ac4d8;
 +
-+u8 signature() {
++/// @brief The live project's time signature.
++/// @return Stock's time signature enum; 4/4 with no project or an unknown value.
++u8 signature()
++{
 +    const u32 project = word(kProject);
-+    if (!project || word(kProject + 4)) return 0;
++    if (!project || word(kProject + 4)) {
++        return FourFour;
++    }
 +    return static_cast<u8>(byte(project + kTimeSignatureOffset) & kTimeSignatureMask);
 +}
 +
-+// Stock's loop-duration calculation 11a0a740 calls 8d586014 for each track's
-+// pattern record and reads its length byte (+0) and scale byte (+8). Return a
-+// copy with those two bytes made effective for the project's time signature;
-+// the stock duration formula and mode handling then stay unchanged.
-+u32 record(u32 track) {
++/// @brief Stock's pattern record with the effective played length and scale bytes.
++/// @param track Zero-based track index.
++/// @return The stock record, or a copy with bytes +0 and +8 made effective for the signature.
++u32 record(u32 track)
++{
 +    const u32 original = stock<u32(u32)>(kPatternRecord)(track);
 +    const u8 sig = signature();
-+    if (!original || !active(sig) || track >= kTracks) return original;
++    if (!original || !active(sig) || track >= kTracks) {
++        return original;
++    }
 +    static u8 copy[kTracks][16];
-+    for (u32 i = 0; i < 16; ++i) copy[track][i] = static_cast<u8>(byte(original + i));
-+    copy[track][0] = static_cast<u8>(effective_length(byte(original), sig));
-+    copy[track][8] = effective_scale(static_cast<u8>(byte(original + 8)), sig);
++    for (u32 i = 0; i < 16; ++i) {
++        copy[track][i] = static_cast<u8>(byte(original + i));
++    }
++    copy[track][0] = static_cast<u8>(effectiveLength(byte(original), sig));
++    copy[track][8] = effectiveScale(static_cast<u8>(byte(original + 8)), sig);
 +    return static_cast<u32>(reinterpret_cast<Address>(copy[track]));
 +}
 +
-+// Stock's 8d5ab82c adds the tick's position delta to the player's position at
-+// +0x198 and calls 8d5ac4d8(player, position, 1, 1, 0) to trigger notes and
-+// wrap the loop. Keep stock's position steps but jump over the dropped steps
-+// of every 16-step bar. The raw loop length is stock's own (8d586800).
-+u32 advance(u32 player, i32 delta) {
++/// @brief Advance the track player over the dropped steps of each bar.
++/// @param player Track player object.
++/// @param delta Position advance for this tick.
++/// @return Result of stock's trigger call.
++u32 advance(u32 player, i32 delta)
++{
++    if (!player) {
++        return stock<u32(u32, i32, u32, u32, u32)>(kTrigger)(player, delta, 1, 1, 0);
++    }
 +    i32 next = static_cast<i32>(word(player + kPositionOffset)) + delta;
 +    const u8 sig = signature();
 +    const u32 track = byte(player + kTrackOffset);
-+    if (player && active(sig) && track < kTracks) {
-+        next = jump_position(next, sig);
++    if (active(sig) && track < kTracks) {
++        next = jumpPosition(next, sig);
 +        const i32 loop = static_cast<i32>(stock<u32(u32)>(kRawLength)(track) * kStepUnits);
-+        if (loop > 0 && next >= loop) next = loop;
++        if (loop > 0 && next >= loop) {
++            next = loop;
++        }
 +    }
 +    return stock<u32(u32, i32, u32, u32, u32)>(kTrigger)(player, next, 1, 1, 0);
 +}
 +
-+}  // namespace
++} // namespace
 +
-+u32 scale(u32 track) {
++/// @brief The track's effective scale for the live project's time signature.
++/// @param track Zero-based track index.
++/// @return Stock's scale, or 1/2 for 5/4 and 12/8 when the track still has 1/1.
++u32 scale(u32 track)
++{
 +    const u8 original = static_cast<u8>(stock<u32(u32)>(kScale)(track));
-+    return effective_scale(original, signature());
++    return effectiveScale(original, signature());
 +}
 +
-+notes::Container* clock(void* track_clock) {
-+    const u32 address = static_cast<u32>(reinterpret_cast<Address>(track_clock));
++/// @brief The pattern notes stock's track clock plays.
++/// @param trackClock Stock's track clock object.
++/// @return A playback-only container without the notes in dropped steps, or stock's container.
++notes::Container* clock(void* trackClock)
++{
++    const u32 address = static_cast<u32>(reinterpret_cast<Address>(trackClock));
 +    const u32 track = byte(address + kTrackOffset);
 +    auto* source = stock<notes::Container*(u32, u32)>(kNotes)(track, 0);
-+    if (!source) return source;
++    if (!source) {
++        return source;
++    }
 +    const u8 sig = signature();
-+    if (!active(sig) || track >= kTracks) return source;
-+    static notes::Container projected[kTracks];
-+    if (!project(*source, sig, projected[track])) return source;
-+    return &projected[track];
++    if (!active(sig) || track >= kTracks) {
++        return source;
++    }
++    static notes::Container projected;
++    if (!project(*source, sig, projected)) {
++        return source;
++    }
++    return &projected;
 +}
 +
-+}}}
++} // namespace odd_meter
++} // namespace platform
++} // namespace opxy
 +
++// The profile's hooks name these symbols without Blackfin's leading underscore. Each
++// definition carries the name through `__asm__`; a plain `extern "C"` definition would get the
++// leading underscore, and the hook would miss it.
 +extern "C" {
-+
-+// The profile hooks name these symbols without the Blackfin C ABI underscore.
-+opxy::platform::notes::Container* sdk_odd_meter_clock(void* clock)
-+    __asm__("sdk_odd_meter_clock");
-+opxy::u32 sdk_odd_meter_advance(opxy::u32 player, opxy::i32 delta)
-+    __asm__("sdk_odd_meter_advance");
-+opxy::u32 sdk_odd_meter_scale(opxy::u32 track)
-+    __asm__("sdk_odd_meter_scale");
-+opxy::u32 sdk_odd_meter_record(opxy::u32 track)
-+    __asm__("sdk_odd_meter_record");
-+
-+opxy::platform::notes::Container* sdk_odd_meter_clock(void* clock) {
-+    return opxy::platform::odd_meter::clock(clock);
++/// @brief 8d5ab800: pattern notes without the notes in the dropped steps.
++/// @param trackClock Stock's track clock object.
++/// @return The playback-only note container, or stock's container.
++opxy::platform::notes::Container* sdkOddMeterClock(void* trackClock) __asm__("sdk_odd_meter_clock");
++/// @brief 8d5ab82c: player position advance over the dropped steps.
++/// @param player Track player object.
++/// @param delta Position advance for this tick.
++/// @return Result of stock's trigger call.
++opxy::u32 sdkOddMeterAdvance(opxy::u32 player, opxy::i32 delta) __asm__("sdk_odd_meter_advance");
++/// @brief 8d5ac630 and other scale calls: the track's effective scale.
++/// @param track Zero-based track index.
++/// @return The effective scale index.
++opxy::u32 sdkOddMeterScale(opxy::u32 track) __asm__("sdk_odd_meter_scale");
++/// @brief 11a0a740's record call: the effective pattern length and scale.
++/// @param track Zero-based track index.
++/// @return The stock record, or the effective copy.
++opxy::u32 sdkOddMeterRecord(opxy::u32 track) __asm__("sdk_odd_meter_record");
 +}
-+
-+opxy::u32 sdk_odd_meter_advance(opxy::u32 player, opxy::i32 delta) {
++opxy::platform::notes::Container* sdkOddMeterClock(void* trackClock)
++{
++    return opxy::platform::odd_meter::clock(trackClock);
++}
++opxy::u32 sdkOddMeterAdvance(opxy::u32 player, opxy::i32 delta)
++{
 +    return opxy::platform::odd_meter::advance(player, delta);
 +}
-+
-+opxy::u32 sdk_odd_meter_scale(opxy::u32 track) {
++opxy::u32 sdkOddMeterScale(opxy::u32 track)
++{
 +    return opxy::platform::odd_meter::scale(track);
 +}
-+
-+opxy::u32 sdk_odd_meter_record(opxy::u32 track) {
++opxy::u32 sdkOddMeterRecord(opxy::u32 track)
++{
 +    return opxy::platform::odd_meter::record(track);
 +}
-+
-+}
-diff --git a/sdk/platform/opxy-1.2.1/odd_meter.hpp b/sdk/platform/opxy-1.2.1/odd_meter.hpp
+diff --git a/sdk/platform/opxy-1.2.1/player/OddMeter.hpp b/sdk/platform/opxy-1.2.1/player/OddMeter.hpp
 new file mode 100644
-index 00000000..825e70dd
+index 00000000..fe4df7fc
 --- /dev/null
-+++ b/sdk/platform/opxy-1.2.1/odd_meter.hpp
-@@ -0,0 +1,135 @@
-+// Drop steps in odd meter (odd_meter capability): the project's time signature
-+// selects how many of stock's 16 steps a bar plays. The playback position jumps
-+// from the last played step of a bar to the next bar's step 1, so every bar
-+// plays its first steps in stock's 16-step layout. Notes in the dropped steps
-+// are removed from a playback-only copy; notes in later bars keep their stock
-+// positions.
++++ b/sdk/platform/opxy-1.2.1/player/OddMeter.hpp
+@@ -0,0 +1,191 @@
++/// @file
++// Drop steps in odd meter (OddMeter.cpp, docs/extensions.md): the live project's time signature
++// selects how many of stock's 16 steps a bar plays. The playback position jumps from the last
++// played step of a bar to the next bar's step 1, so every bar plays its first steps in stock's
++// 16-step layout. Notes in the dropped steps are removed from a playback-only copy; notes in
++// later bars keep their stock positions.
 +#pragma once
-+#include <opxy/types.hpp>
-+#include "note_container.hpp"
 +
-+namespace opxy { namespace platform { namespace odd_meter {
++#include <opxy/core/Types.hpp>
 +
-+// The live project header (the same project the scene byte and patterns are
-+// read from in pattern_cc.cpp). Stock's getter 8d584418 reads byte +0x1f and
-+// keeps its low nibble: the time signature enum 0..5. The serialized .xy image
-+// has this byte at +0x1c; the live header is three bytes longer.
-+const u32 kProject = 0x840a0524;
-+const u32 kTimeSignatureOffset = 0x1f;
-+const u8 kTimeSignatureMask = 0x0f;
++#include "NoteContainer.hpp"
 +
-+// Stock 1.2.1 live time signature enum in the project header low nibble.
++namespace opxy {
++namespace platform {
++namespace odd_meter {
++
++/// Live project header; stock's getter 8d584418 reads the time signature at +0x1f.
++constexpr u32 kProject = 0x840a0524;
++/// Offset of the live project's time signature byte.
++constexpr u32 kTimeSignatureOffset = 0x1f;
++/// Low nibble mask of the time signature byte.
++constexpr u8 kTimeSignatureMask = 0x0f;
++
++/// Stock 1.2.1 time signature enum in the live project header's low nibble.
 +enum Signature : u8 {
-+    kThreeFour = 0,
-+    kFourFour = 1,
-+    kFiveFour = 2,
-+    kSixEight = 3,
-+    kSevenEight = 4,
-+    kTwelveEight = 5,
++    ThreeFour = 0,
++    FourFour = 1,
++    FiveFour = 2,
++    SixEight = 3,
++    SevenEight = 4,
++    TwelveEight = 5,
 +};
 +
-+const u32 kStepsPerBar = 16;
-+const u32 kStepTicks = 480;
-+const u32 kBarTicks = kStepsPerBar * kStepTicks;
-+const u32 kTracks = 16;
++/// Steps in a stock bar (one pattern bar).
++constexpr u32 kStepsPerBar = 16;
++/// Ticks per step at the stock timing.
++constexpr u32 kStepTicks = 480;
++/// Ticks in a stock bar.
++constexpr u32 kBarTicks = kStepsPerBar * kStepTicks;
++/// Track slots in a project.
++constexpr u32 kTracks = 16;
 +
-+// Stock's player position (8d5ab82c/8d5ac4d8) counts 1680 fixed-point units per
-+// tick, so one 16-step bar is 16 * 480 * 1680 units.
-+const u32 kPositionUnitsPerTick = 1680;
-+const u32 kStepUnits = kStepTicks * kPositionUnitsPerTick;
++/// Fixed-point position units per tick (stock's player position, 8d5ab82c/8d5ac4d8).
++constexpr u32 kPositionUnitsPerTick = 1680;
++/// Fixed-point position units in one step.
++constexpr u32 kStepUnits = kStepTicks * kPositionUnitsPerTick;
 +
-+// Track scale indices in stock's 1.2.1 table at 0x840a36e0: 3 is 1/1 (a
-+// sixteenth-note step), 5 is 1/2 (an eighth-note step).
-+const u8 kScaleOne = 3;
-+const u8 kScaleHalf = 5;
++/// Track scale index for 1/1 (a sixteenth-note step) in stock's 1.2.1 table at 0x840a36e0.
++constexpr u8 kScaleOne = 3;
++/// Track scale index for 1/2 (an eighth-note step) in stock's 1.2.1 table at 0x840a36e0.
++constexpr u8 kScaleHalf = 5;
 +
-+// Steps played in one bar for a time signature. 4/4 and every unknown value
-+// keep stock's 16 steps.
-+inline u32 bar_steps(u8 signature) {
++/// @brief Steps played in one bar for a time signature.
++/// @param signature Stock's live time signature enum value.
++/// @return Steps played; 4/4 and every unknown value keep stock's 16 steps.
++constexpr u32 barSteps(u8 signature)
++{
 +    switch (signature) {
-+        case kThreeFour: return 12;
-+        case kFourFour: return 16;
-+        case kFiveFour: return 10;
-+        case kSixEight: return 12;
-+        case kSevenEight: return 14;
-+        case kTwelveEight: return 12;
-+        default: return 16;
++        case ThreeFour: {
++            return 12;
++        }
++        case FourFour: {
++            return 16;
++        }
++        case FiveFour: {
++            return 10;
++        }
++        case SixEight: {
++            return 12;
++        }
++        case SevenEight: {
++            return 14;
++        }
++        case TwelveEight: {
++            return 12;
++        }
++        default: {
++            return 16;
++        }
 +    }
 +}
 +
-+inline bool active(u8 signature) { return bar_steps(signature) != kStepsPerBar; }
++/// @brief Whether the time signature drops any step.
++/// @param signature Stock's live time signature enum value.
++/// @return True when fewer than stock's 16 steps play in a bar.
++constexpr bool active(u8 signature)
++{
++    return barSteps(signature) != kStepsPerBar;
++}
 +
-+// A pattern length in stock steps becomes its played length. Complete bars
-+// are compressed to bar_steps each; a shorter final bar is kept up to
-+// bar_steps.
-+inline u32 effective_length(u32 original, u8 signature) {
-+    const u32 steps = bar_steps(signature);
-+    if (steps == kStepsPerBar || !original) return original;
++/// @brief A pattern length in stock steps becomes its played length.
++/// @param original Pattern length in stock steps.
++/// @param signature Stock's live time signature enum value.
++/// @return Complete bars compressed to their played steps, and a shorter final bar kept up to
++///     its played steps.
++constexpr u32 effectiveLength(u32 original, u8 signature)
++{
++    const u32 steps = barSteps(signature);
++    if (steps == kStepsPerBar || !original) {
++        return original;
++    }
 +    const u32 bars = original / kStepsPerBar;
 +    u32 remainder = original % kStepsPerBar;
-+    if (remainder > steps) remainder = steps;
++    if (remainder > steps) {
++        remainder = steps;
++    }
 +    return bars * steps + remainder;
 +}
 +
-+// 5/4 (10 eighth-note steps) and 12/8 (12 eighth-note steps) need a half-speed
-+// track scale so the shortened bar still lasts the meter's full duration.
-+// Leave any non-default scale the user chose alone; 3/4, 6/8 and 7/8 keep
-+// stock's sixteenth-note steps.
-+inline u8 effective_scale(u8 original, u8 signature) {
-+    if ((signature == kFiveFour || signature == kTwelveEight) && original == kScaleOne)
++/// @brief Track scale made effective for the time signature.
++/// @param original Stock's track scale index.
++/// @param signature Stock's live time signature enum value.
++/// @return 1/2 scale for 5/4 and 12/8 when the track still has stock's default 1/1 scale; other
++///     scales and signatures keep their index.
++constexpr u8 effectiveScale(u8 original, u8 signature)
++{
++    if ((signature == FiveFour || signature == TwelveEight) && original == kScaleOne) {
 +        return kScaleHalf;
++    }
 +    return original;
 +}
 +
-+
-+// Map a player position (in fixed units, from 0) that lies in a bar's dropped
-+// steps to the next bar's step 1 plus the same overrun. Positions in a bar's
-+// played steps are unchanged.
-+inline i32 jump_position(i32 position, u8 signature) {
-+    const u32 steps = bar_steps(signature);
-+    if (!active(signature) || position < 0) return position;
++/// @brief Map a player position in a bar's dropped steps to the next bar's step 1.
++/// @param position Player position in fixed-point units, from 0.
++/// @param signature Stock's live time signature enum value.
++/// @return The position shifted over the dropped steps, keeping its overrun; positions in a
++///     bar's played steps are unchanged.
++constexpr i32 jumpPosition(i32 position, u8 signature)
++{
++    const u32 steps = barSteps(signature);
++    if (!active(signature) || position < 0) {
++        return position;
++    }
 +    const i32 bar = static_cast<i32>(kStepsPerBar * kStepUnits);
-+    i32 offset = position;
-+    while (offset >= bar) offset -= bar;
-+    if (offset >= static_cast<i32>(steps * kStepUnits))
++    const i32 offset = position % bar;
++    if (offset >= static_cast<i32>(steps * kStepUnits)) {
 +        return position + static_cast<i32>((kStepsPerBar - steps) * kStepUnits);
++    }
 +    return position;
 +}
 +
-+// Playback-only copy of a pattern's notes with the notes in each bar's
-+// dropped steps removed. Note positions, lengths, payload bytes and stock's
-+// linked slot order are unchanged: the playback position jumps over the
-+// dropped steps, so every later bar starts at its own stock step 1.
-+inline bool project(const notes::Container& source, u8 signature, notes::Container& destination) {
-+    const u32 steps = bar_steps(signature);
-+    if (!active(signature)) return false;
++/// @brief Playback-only copy of a pattern's notes without the notes in dropped steps.
++/// @param source Stock pattern note container to read.
++/// @param signature Stock's live time signature enum value.
++/// @param destination Container that receives the copy.
++/// @return True when the time signature is active and the source list is valid; false leaves
++///     destination untouched.
++inline bool project(const notes::Container& source, u8 signature, notes::Container& destination)
++{
++    const u32 steps = barSteps(signature);
++    if (!active(signature)) {
++        return false;
++    }
 +    bool used[notes::capacity];
-+    if (!notes::valid(source, used)) return false;
-+    const i32 bar_ticks = static_cast<i32>(kBarTicks);
-+    const i32 played_ticks = static_cast<i32>(steps * kStepTicks);
-+    const i32 max_ticks = static_cast<i32>(8u * kStepsPerBar * kStepTicks);
++    if (!notes::valid(source, used)) {
++        return false;
++    }
++    const i32 barTicks = static_cast<i32>(kBarTicks);
++    const i32 playedTicks = static_cast<i32>(steps * kStepTicks);
++    const i32 maxTicks = static_cast<i32>(8u * kStepsPerBar * kStepTicks);
 +    u32 count = 0;
 +    for (i32 id = source.head; id != -1; id = source.slots[id].next) {
 +        const notes::Note& in = source.slots[id].note;
-+        if (in.position < 0 || in.position >= max_ticks) continue;
-+        const i32 step = in.position % bar_ticks;
-+        if (step >= played_ticks) continue;  // dropped step
++        if (in.position < 0 || in.position >= maxTicks) {
++            continue;
++        }
++        const i32 step = in.position % barTicks;
++        if (step >= playedTicks) {
++            continue; // dropped step
++        }
 +        destination.slots[count].note = in;
 +        ++count;
 +    }
@@ -417,34 +514,52 @@ index 00000000..825e70dd
 +    return true;
 +}
 +
-+}}}
++} // namespace odd_meter
++} // namespace platform
++} // namespace opxy
 diff --git a/tests/fixtures/odd_meter.cpp b/tests/fixtures/odd_meter.cpp
 new file mode 100644
-index 00000000..caebc8c7
+index 00000000..d783274a
 --- /dev/null
 +++ b/tests/fixtures/odd_meter.cpp
-@@ -0,0 +1,102 @@
-+// Host checks for the odd_meter note filter, position jump and scale rules.
-+#include "odd_meter.hpp"
-+#include "note_container.hpp"
+@@ -0,0 +1,120 @@
++// Host checks for the OddMeter.hpp rules: played steps, effective length and scale, position
++// jump and the playback-only note copy. Prints nothing on success.
 +#include <cstdio>
++
++#include "NoteContainer.hpp"
++#include "OddMeter.hpp"
++
 +using namespace opxy;
 +using namespace opxy::platform;
-+using namespace opxy::platform::odd_meter;
++namespace meter = opxy::platform::odd_meter;
 +
-+#define CHECK(v) do { if (!(v)) { std::printf("line %d: %s\n", __LINE__, #v); return 1; } } while (false)
++#define CHECK(v)                                            \
++    do {                                                    \
++        if (!(v)) {                                         \
++            std::printf("line %d: %s\n", __LINE__, #v);     \
++            return 1;                                       \
++        }                                                   \
++    } while (false)
 +
-+static notes::Note note(i32 position, u8 pitch = 60, u32 length = 240) {
++namespace {
++
++notes::Note note(i32 position, u8 pitch = 60, u32 length = 240) {
 +    return notes::Note{position, length, pitch, 100, 0, 0};
 +}
-+static notes::Container list(notes::Note* items, u32 count) {
++
++notes::Container list(notes::Note* items, u32 count) {
 +    notes::Container c = {};
-+    for (u32 i = 0; i < count; ++i) c.slots[i].note = items[i];
++    for (u32 i = 0; i < count; ++i) {
++        c.slots[i].note = items[i];
++    }
 +    for (u32 i = 0; i < count; ++i) {
 +        c.slots[i].previous = i ? static_cast<i16>(i - 1) : -1;
 +        c.slots[i].next = i + 1 < count ? static_cast<i16>(i + 1) : -1;
 +    }
-+    for (u32 i = count; i < notes::capacity; ++i) c.slots[i].next = i + 1 < notes::capacity ? static_cast<i16>(i + 1) : -1;
++    for (u32 i = count; i < notes::capacity; ++i) {
++        c.slots[i].next = i + 1 < notes::capacity ? static_cast<i16>(i + 1) : -1;
++    }
 +    c.head = count ? 0 : -1;
 +    c.tail = count ? static_cast<i16>(count - 1) : -1;
 +    c.free = count < notes::capacity ? static_cast<i16>(count) : -1;
@@ -452,45 +567,47 @@ index 00000000..caebc8c7
 +    return c;
 +}
 +
++} // namespace
++
 +int main() {
-+    CHECK(bar_steps(kThreeFour) == 12);
-+    CHECK(bar_steps(kFourFour) == 16);
-+    CHECK(bar_steps(kFiveFour) == 10);
-+    CHECK(bar_steps(kSixEight) == 12);
-+    CHECK(bar_steps(kSevenEight) == 14);
-+    CHECK(bar_steps(kTwelveEight) == 12);
-+    CHECK(bar_steps(0) == 12 && bar_steps(0xff) == 16 &&
-+          !active(kFourFour) && active(kSevenEight));
++    CHECK(meter::barSteps(meter::ThreeFour) == 12);
++    CHECK(meter::barSteps(meter::FourFour) == 16);
++    CHECK(meter::barSteps(meter::FiveFour) == 10);
++    CHECK(meter::barSteps(meter::SixEight) == 12);
++    CHECK(meter::barSteps(meter::SevenEight) == 14);
++    CHECK(meter::barSteps(meter::TwelveEight) == 12);
++    CHECK(meter::barSteps(0) == 12 && meter::barSteps(0xff) == 16 &&
++          !meter::active(meter::FourFour) && meter::active(meter::SevenEight));
 +
-+    CHECK(effective_length(64, kFourFour) == 64);
-+    CHECK(effective_length(64, kThreeFour) == 48);
-+    CHECK(effective_length(64, kFiveFour) == 40);
-+    CHECK(effective_length(64, kSevenEight) == 56);
-+    CHECK(effective_length(12, kThreeFour) == 12);
-+    CHECK(effective_length(20, kThreeFour) == 16);
-+    CHECK(effective_length(0, kThreeFour) == 0);
-+    CHECK(effective_length(30, kSevenEight) == 28);
-+    CHECK(effective_length(31, kSevenEight) == 28);
++    CHECK(meter::effectiveLength(64, meter::FourFour) == 64);
++    CHECK(meter::effectiveLength(64, meter::ThreeFour) == 48);
++    CHECK(meter::effectiveLength(64, meter::FiveFour) == 40);
++    CHECK(meter::effectiveLength(64, meter::SevenEight) == 56);
++    CHECK(meter::effectiveLength(12, meter::ThreeFour) == 12);
++    CHECK(meter::effectiveLength(20, meter::ThreeFour) == 16);
++    CHECK(meter::effectiveLength(0, meter::ThreeFour) == 0);
++    CHECK(meter::effectiveLength(30, meter::SevenEight) == 28);
++    CHECK(meter::effectiveLength(31, meter::SevenEight) == 28);
 +
-+    CHECK(effective_scale(kScaleOne, kFourFour) == kScaleOne);
-+    CHECK(effective_scale(kScaleOne, kFiveFour) == kScaleHalf);
-+    CHECK(effective_scale(kScaleOne, kTwelveEight) == kScaleHalf);
-+    CHECK(effective_scale(kScaleOne, kSevenEight) == kScaleOne);
-+    CHECK(effective_scale(4, kFiveFour) == 4);
++    CHECK(meter::effectiveScale(meter::kScaleOne, meter::FourFour) == meter::kScaleOne);
++    CHECK(meter::effectiveScale(meter::kScaleOne, meter::FiveFour) == meter::kScaleHalf);
++    CHECK(meter::effectiveScale(meter::kScaleOne, meter::TwelveEight) == meter::kScaleHalf);
++    CHECK(meter::effectiveScale(meter::kScaleOne, meter::SevenEight) == meter::kScaleOne);
++    CHECK(meter::effectiveScale(4, meter::FiveFour) == 4);
 +
 +    // Position jump: played steps stay, dropped steps go to the next bar start.
-+    const i32 s = static_cast<i32>(kStepUnits);
-+    CHECK(jump_position(0, kSevenEight) == 0);
-+    CHECK(jump_position(13 * s, kSevenEight) == 13 * s);
-+    CHECK(jump_position(14 * s, kSevenEight) == 16 * s);
-+    CHECK(jump_position(15 * s + 100, kSevenEight) == 17 * s + 100);
-+    CHECK(jump_position(30 * s, kSevenEight) == 32 * s);
-+    CHECK(jump_position(29 * s + 5, kSevenEight) == 29 * s + 5);
-+    CHECK(jump_position(12 * s, kThreeFour) == 16 * s);
-+    CHECK(jump_position(28 * s, kThreeFour) == 32 * s);
-+    CHECK(jump_position(10 * s, kFiveFour) == 16 * s);
-+    CHECK(jump_position(14 * s, kFourFour) == 14 * s);
-+    CHECK(jump_position(14 * s, 0xff) == 14 * s);
++    const i32 s = static_cast<i32>(meter::kStepUnits);
++    CHECK(meter::jumpPosition(0, meter::SevenEight) == 0);
++    CHECK(meter::jumpPosition(13 * s, meter::SevenEight) == 13 * s);
++    CHECK(meter::jumpPosition(14 * s, meter::SevenEight) == 16 * s);
++    CHECK(meter::jumpPosition(15 * s + 100, meter::SevenEight) == 17 * s + 100);
++    CHECK(meter::jumpPosition(30 * s, meter::SevenEight) == 32 * s);
++    CHECK(meter::jumpPosition(29 * s + 5, meter::SevenEight) == 29 * s + 5);
++    CHECK(meter::jumpPosition(12 * s, meter::ThreeFour) == 16 * s);
++    CHECK(meter::jumpPosition(28 * s, meter::ThreeFour) == 32 * s);
++    CHECK(meter::jumpPosition(10 * s, meter::FiveFour) == 16 * s);
++    CHECK(meter::jumpPosition(14 * s, meter::FourFour) == 14 * s);
++    CHECK(meter::jumpPosition(14 * s, 0xff) == 14 * s);
 +
 +    // 3/4: keep steps 0..11 of each bar, drop 12..15; positions are unchanged.
 +    notes::Note in[6] = {
@@ -499,7 +616,7 @@ index 00000000..caebc8c7
 +    };
 +    notes::Container source = list(in, 6);
 +    notes::Container out = {};
-+    CHECK(project(source, kThreeFour, out));
++    CHECK(meter::project(source, meter::ThreeFour, out));
 +    CHECK(out.count == 4);
 +    CHECK(out.slots[0].note.position == 0 && out.slots[0].note.pitch == 60);
 +    CHECK(out.slots[1].note.position == 11 * 480 && out.slots[1].note.pitch == 61);
@@ -511,7 +628,7 @@ index 00000000..caebc8c7
 +    // 5/4: 10 steps; bar 2 step 1 stays at 16, step 9 stays at 25.
 +    notes::Note five[3] = {note(9 * 480, 70), note(10 * 480, 71), note(25 * 480, 72)};
 +    notes::Container fivein = list(five, 3);
-+    CHECK(project(fivein, kFiveFour, out));
++    CHECK(meter::project(fivein, meter::FiveFour, out));
 +    CHECK(out.count == 2);
 +    CHECK(out.slots[0].note.pitch == 70 && out.slots[0].note.position == 9 * 480);
 +    CHECK(out.slots[1].note.pitch == 72 && out.slots[1].note.position == 25 * 480);
@@ -519,15 +636,57 @@ index 00000000..caebc8c7
 +    // 7/8: 14 steps.
 +    notes::Note seven[3] = {note(13 * 480, 80), note(14 * 480, 81), note(30 * 480, 82)};
 +    notes::Container sevenin = list(seven, 3);
-+    CHECK(project(sevenin, kSevenEight, out));
++    CHECK(meter::project(sevenin, meter::SevenEight, out));
 +    CHECK(out.count == 1 && out.slots[0].note.pitch == 80);
 +
 +    // 4/4 is left untouched.
-+    CHECK(!project(source, kFourFour, out));
++    CHECK(!meter::project(source, meter::FourFour, out));
 +    return 0;
 +}
+diff --git a/tests/test_odd_meter.py b/tests/test_odd_meter.py
+new file mode 100644
+index 00000000..e740aee1
+--- /dev/null
++++ b/tests/test_odd_meter.py
+@@ -0,0 +1,36 @@
++"""Odd meter (OddMeter.hpp): played steps, effective length and scale, position jump and the
++playback-only note copy, against the host build (tests/fixtures/odd_meter.cpp). Its place in a
++build and the build capability are checked in test_pipeline.py."""
++import os
++from pathlib import Path
++import subprocess
++import tempfile
++import unittest
++
++from test_sample_services import HOST_CXX
++from tooling import platform_files
++from tooling.language import PORTABLE_STD
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++class OddMeter(unittest.TestCase):
++    @unittest.skipUnless(HOST_CXX, 'No working host C++ compiler (set OPXY_TEST_HOST_CXX)')
++    def test_the_odd_meter_rules(self):
++        """The header rules against the host build (tests/fixtures/odd_meter.cpp)."""
++        with tempfile.TemporaryDirectory(prefix='odd-meter-') as folder:
++            folder = Path(folder)
++            binary = folder / ('odd_meter.exe' if os.name == 'nt' else 'odd_meter')
++            hidden = dict(creationflags=subprocess.CREATE_NO_WINDOW) if os.name == 'nt' else {}
++            command = [HOST_CXX, PORTABLE_STD, '-O2', '-Wall', '-Werror',
++                       *platform_files.FLAGS, '-I' + str(ROOT / 'sdk/include'),
++                       str(ROOT / 'tests/fixtures/odd_meter.cpp'), '-o', str(binary)]
++            result = subprocess.run(command, capture_output=True, text=True, timeout=120, **hidden)
++            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
++            result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=120, **hidden)
++            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
++            self.assertEqual(result.stdout.strip(), '')
++
++
++if __name__ == '__main__':
++    unittest.main()
 diff --git a/tests/test_pipeline.py b/tests/test_pipeline.py
-index b09668ac..17ea0c98 100644
+index 7e754bf4..32182124 100644
 --- a/tests/test_pipeline.py
 +++ b/tests/test_pipeline.py
 @@ -114,7 +114,7 @@ class Services(unittest.TestCase):
@@ -548,20 +707,22 @@ index b09668ac..17ea0c98 100644
          self.assertEqual(native.subset(paged, paged[:1]).extensions, (page,))
          without = [m for m in machines if m.kind not in ('sample', 'drum')]  # nor any extension
          self.assertEqual(steps(without), [u for u in units if u not in native.UNIT_SERVICES])
-diff --git a/tooling/native.py b/tooling/native.py
-index e76772d8..358e9ebb 100644
---- a/tooling/native.py
-+++ b/tooling/native.py
-@@ -26,7 +26,7 @@ import threading
- import time
- import xml.etree.ElementTree as ET
- 
--from . import audio_telemetry, benchmark, data_moves, extensions, hot_code, object_cache, l2_escape, l2_hot, l2_loader, load_governor, records, release_floor, rom_float, runtime, screen, startup_label, stock_content, stock_limits, stock_tables, track_stage, voice_heap
-+from . import audio_telemetry, benchmark, data_moves, extensions, hot_code, object_cache, l2_escape, l2_hot, l2_loader, load_governor, odd_meter, records, release_floor, rom_float, runtime, screen, startup_label, stock_content, stock_limits, stock_tables, track_stage, voice_heap
- from .adapters import (kit_controls, model_edit, pad_mix, player_buttons, player_instrument, player_note_source, player_tone_pitch, kit_tone_pitch, player_lifecycle, player_turns, player_global_state, player_pattern_loop, player_run_after_reset, player_project_state, player_project_bytes, player_state_extra, played_pad, aux_preset_files, catalog_entry,
-                        check_aux_presets, check_track_controls, generate_control, generate_display, generate_fx_object,
-                        generate_player_object, generate_registration, generate_registration_stock, generate_sample_voice,
-@@ -437,6 +437,7 @@ def configuration(entries=None, layout=None, memory=STANDARD, late=False):
+diff --git a/tooling/native/settings.py b/tooling/native/settings.py
+index c4f196fb..b1dfaa8e 100644
+--- a/tooling/native/settings.py
++++ b/tooling/native/settings.py
+@@ -2,8 +2,8 @@
+ import sys
+ from pathlib import Path
+ from .. import (
+-    audio_telemetry, data_moves, extensions, hot_code, knowledge, l2_loader, load_governor, release_floor,
+-    rom_float, runtime, stock_limits, stock_tables
++    audio_telemetry, data_moves, extensions, hot_code, knowledge, l2_loader, load_governor, odd_meter,
++    release_floor, rom_float, runtime, stock_limits, stock_tables
+ )
+ from ..firmware import active_services, patch_active
+ from ..formats import require
+@@ -108,6 +108,7 @@ def configuration(entries=None, layout=None, memory=STANDARD, late=False):
      stock_limits.check_profile(profile)
      release_floor.check_profile(profile, document(ROOT / extensions.PROFILE)['capabilities'])
      load_governor.check_profile(profile, document(ROOT / extensions.PROFILE)['capabilities'])
@@ -569,7 +730,11 @@ index e76772d8..358e9ebb 100644
      data_moves.check_profile(profile)
      l2_loader.check_profile(profile)
      extensions.check_profile(profile)
-@@ -1143,7 +1144,7 @@ SDK_UNITS = ('divide', 'sample_kernel', 'memory', 'registration', 'registration_
+diff --git a/tooling/native/units.py b/tooling/native/units.py
+index 4643bd27..47366d9b 100644
+--- a/tooling/native/units.py
++++ b/tooling/native/units.py
+@@ -369,7 +369,7 @@ SDK_UNITS = ('divide', 'sample_kernel', 'memory', 'registration', 'registration_
               'telemetry_protocol', 'telemetry_native', 'telemetry_hooks', 'telemetry_registry', 'device_identity',
               'device_identity_hooks', 'sample_studio_host', 'sample_studio_hooks', 'sample_studio_audio', 'master_bus',
               'track_instrument', 'track_instrument_hooks', 'player_lifecycle', 'player_lifecycle_hooks', 'player_buttons', 'player_project', 'player_loops', 'player_global',
@@ -578,25 +743,26 @@ index e76772d8..358e9ebb 100644
               rom_float.UNIT, 'l2_loader', 'l2_loader_hooks')
  # SDK units that exist only for a profile service, linked when a machine needs it.
  UNIT_SERVICES = dict.fromkeys(('sample_machines', 'sample_hooks', 'sample_callbacks', 'sample_cache',
-@@ -1195,6 +1196,9 @@ UNIT_SERVICES.update(dict.fromkeys(('player_lifecycle', 'player_lifecycle_hooks'
- # A note player's Shift buttons (SDK 1.39, player_buttons.cpp): the queued key dispatch's entry,
+@@ -421,6 +421,10 @@ UNIT_SERVICES.update(dict.fromkeys(('player_lifecycle', 'player_lifecycle_hooks'
+ # A note player's Shift buttons (SDK 1.39, PlayerButtons.cpp): the queued key dispatch's entry,
  # only with a player declaring shiftButtons.
  UNIT_SERVICES['player_buttons'] = 'player_buttons'
-+# Drop steps in odd meter (odd_meter.cpp): playback note filter, position jump
-+# over dropped steps and 5/4 and 12/8 default eighth-note scale.
++# Drop steps in odd meter (OddMeter.cpp): playback note filter, position jump over dropped
++# steps and the default eighth-note scale for 5/4 and 12/8. Only a build with the odd_meter
++# capability links it.
 +UNIT_SERVICES['odd_meter'] = 'odd_meter'
- # Players' project state (SDK 1.41, player_project.cpp): what each track's player keeps in the
+ # Players' project state (SDK 1.41, PlayerProject.cpp): what each track's player keeps in the
  # companion's open-xy.players, only with a player declaring projectState.
  UNIT_SERVICES['player_project'] = 'player_project'
 diff --git a/tooling/odd_meter.py b/tooling/odd_meter.py
 new file mode 100644
-index 00000000..9af7e09d
+index 00000000..dda57944
 --- /dev/null
 +++ b/tooling/odd_meter.py
 @@ -0,0 +1,36 @@
 +"""Drop steps in odd meter (odd_meter capability): profile audit for OS 1.2.1.
 +
-+The capability links odd_meter.cpp, removes notes in dropped steps, jumps the
++The capability links OddMeter.cpp, removes notes in dropped steps, jumps the
 +player position over dropped steps and scales 5/4 and 12/8. Every edit is a
 +hook owned by the odd_meter service; off, stock bytes stay and no unit is
 +linked.
@@ -630,3 +796,17 @@ index 00000000..9af7e09d
 +        require(p['kind'] == 'hook' and p['before'] == before and p['length'] == length and
 +                p['symbol'] == symbol and p['call'] is call and p['file_offset'] == offset,
 +                'odd_meter edit differs at %#x' % address)
+diff --git a/tooling/platform_files.py b/tooling/platform_files.py
+index 12fe46a2..2a06fbe0 100644
+--- a/tooling/platform_files.py
++++ b/tooling/platform_files.py
+@@ -44,7 +44,8 @@ DOMAINS = {
+         'PlayerGlobal.cpp',
+     ),
+     'player': (
+-        'NoteActivity.cpp', 'NoteActivity.hpp', 'NoteContainer.hpp', 'PlayerActivity.hpp',
++        'NoteActivity.cpp', 'NoteActivity.hpp', 'NoteContainer.hpp', 'OddMeter.cpp', 'OddMeter.hpp',
++        'PlayerActivity.hpp',
+         'PlayerButtons.cpp', 'PlayerControls.hpp', 'player_drawing.cpp.in',
+         'PlayerHandoffs.hpp', 'player_hooks.s',
+         'PlayerLifetimes.hpp', 'player_object.cpp.in', 'player_page.cpp.in',
