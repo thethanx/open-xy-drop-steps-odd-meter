@@ -33,28 +33,25 @@ extension uses 1/2 scale so the shortened bar keeps its full duration. A track
 scale you set yourself is kept. 3/4, 6/8 and 7/8 use stock's sixteenth-note steps.
 
 `odd_meter` is a build capability, so `sdk.py settings apply` cannot add it to an
-existing image. Needs the SDK's `odd_meter` capability. OS 1.2.1 only.
+existing image. Needs OS 1.2.1 only.
 
 ## Use it
 
-This repository is the extension. Its SDK capability code is on the
-[`odd-meter` branch](https://github.com/thethanx/open-xy/tree/odd-meter) of the
-Open-XY fork, based on `staging` `ab8dcf00`:
+Until this extension is in the Open-XY catalog, add it to a build with the SDK's
+`odd-meter` branch:
 
 ```sh
 git clone --branch odd-meter https://github.com/thethanx/open-xy.git
-python open-xy/sdk.py build --machine <folder> ... --extension . --stock-os <stock os.ldr> --out <dir>
+python open-xy/sdk.py build --machine <folder> ... --extension <path-to-this-repo> --stock-os <stock os.ldr> --out <dir>
 ```
 
-If you already have that `staging` commit checked out, apply the patch instead:
+The branch is based on `staging` `ab8dcf00`. If you already have that commit
+checked out, apply the patch instead:
 
 ```sh
 git -C open-xy apply <path>/integration/sdk-staging.patch
-python open-xy/sdk.py build --machine <folder> ... --extension <path> --stock-os <stock os.ldr> --out <dir>
+python open-xy/sdk.py build --machine <folder> ... --extension <path-to-this-repo> --stock-os <stock os.ldr> --out <dir>
 ```
-
-You can also select this folder in the builder's Extensions step after the
-branch or patch is in the SDK checkout.
 
 ## Contents
 
