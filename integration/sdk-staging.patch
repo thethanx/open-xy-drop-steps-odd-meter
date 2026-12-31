@@ -1,19 +1,16 @@
 diff --git a/builder/core.mjs b/builder/core.mjs
-index 16c584d7..5007e962 100644
+index 0ad9826f..a7ae3230 100644
 --- a/builder/core.mjs
 +++ b/builder/core.mjs
-@@ -11,9 +11,8 @@ export const selectArtwork = Graphics.selectArtwork;
+@@ -11,7 +11,7 @@ export const selectArtwork = Graphics.selectArtwork;
  // The init preset's authored settings, shared with tooling.adapters.default_preset
  // (write_builder inlines this same file's content for the offline export).
  import DEFAULT_PRESET_TEMPLATE from '../tooling/default_preset.json' with { type: 'json' };
--export const PROFILE_SHA256 = '9988615227bf3b6e10d58a0b2b03478018e70e97679d0088999e4ea9b602a794';
--export const FULL_MEMORY_MAP_SHA256 = 'b22be6b02a05ea1a94048205ea66ed44af05f503f9b22505628e83e89319ae44';
--export function requireThat(ok, message) { if (!ok) throw new Error(message); }
-+export const PROFILE_SHA256 = '000122698577b5a8d7287f043c41ce541faf0e199f178bafff114f51944c5e3b';
-+export const FULL_MEMORY_MAP_SHA256 = 'b22be6b02a05ea1a94048205ea66ed44af05f503f9b22505628e83e89319ae44';export function requireThat(ok, message) { if (!ok) throw new Error(message); }
+-export const PROFILE_SHA256 = '47d8a1617457f7fce9834f5f9e52c7964db60f0c3c5e3620997dbfc226f8c566';
++export const PROFILE_SHA256 = '7fbddc602fd57a84c794a3eaff973fa1b28d810219338b7a82d684e69296a297';
+ export const FULL_MEMORY_MAP_SHA256 = 'b22be6b02a05ea1a94048205ea66ed44af05f503f9b22505628e83e89319ae44';
+ export function requireThat(ok, message) { if (!ok) throw new Error(message); }
  const check = requireThat;
- const utf8 = new TextEncoder();
- const decoder = new TextDecoder('utf-8', {fatal: true});
 diff --git a/docs/extensions.md b/docs/extensions.md
 index dcd73ff6..9921a967 100644
 --- a/docs/extensions.md
@@ -39,7 +36,7 @@ index 31576a4d..298dd9eb 100644
      "pitch_constants": {"build": true},
      "hot_code": {"build": true, "step": true},
 diff --git a/profiles/opxy-1.2.1.json b/profiles/opxy-1.2.1.json
-index 76cf8d6d..9e625981 100644
+index eeaa0598..81570c53 100644
 --- a/profiles/opxy-1.2.1.json
 +++ b/profiles/opxy-1.2.1.json
 @@ -467,6 +467,9 @@
@@ -52,7 +49,7 @@ index 76cf8d6d..9e625981 100644
      ]
    },
    "patches": [
-@@ -6371,6 +6374,96 @@
+@@ -6360,6 +6363,96 @@
        "symbol": "sdk_page_turn",
        "call": false,
        "service": "multi_lfo"
@@ -151,10 +148,10 @@ index 76cf8d6d..9e625981 100644
    "compiler": "bfin-elf-gcc 8.0.0 (deanm1278/blackfin-plus-gnu e4408a1) + toolchain/gcc patches",
 diff --git a/sdk/platform/opxy-1.2.1/player/OddMeter.cpp b/sdk/platform/opxy-1.2.1/player/OddMeter.cpp
 new file mode 100644
-index 00000000..5ca24d56
+index 00000000..f088675f
 --- /dev/null
 +++ b/sdk/platform/opxy-1.2.1/player/OddMeter.cpp
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,164 @@
 +/// @file
 +// The odd_meter capability (drop steps in odd meter, docs/extensions.md): stock 1.2.1 always
 +// runs a 16-step bar. The time signature is the low nibble of byte 0x1f of the live project
@@ -188,13 +185,8 @@ index 00000000..5ca24d56
 +namespace odd_meter {
 +namespace {
 +
-+constexpr u32 kScale = 0x8d586b50;
-+constexpr u32 kNotes = 0x8d5875c8;
-+constexpr u32 kRawLength = 0x8d586800;
 +constexpr u32 kTrackOffset = 0x194;
 +constexpr u32 kPositionOffset = 0x198;
-+constexpr u32 kPatternRecord = 0x8d586014;
-+constexpr u32 kTrigger = 0x8d5ac4d8;
 +
 +/// @brief The live project's time signature.
 +/// @return Stock's time signature enum; 4/4 with no project or an unknown value.
@@ -212,7 +204,7 @@ index 00000000..5ca24d56
 +/// @return The stock record, or a copy with bytes +0 and +8 made effective for the signature.
 +u32 record(u32 track)
 +{
-+    const u32 original = stock<u32(u32)>(kPatternRecord)(track);
++    const u32 original = stock<u32(u32)>(OPXY_STOCK(8d586014))(track);
 +    const u8 sig = signature();
 +    if (!original || !active(sig) || track >= kTracks) {
 +        return original;
@@ -233,19 +225,20 @@ index 00000000..5ca24d56
 +u32 advance(u32 player, i32 delta)
 +{
 +    if (!player) {
-+        return stock<u32(u32, i32, u32, u32, u32)>(kTrigger)(player, delta, 1, 1, 0);
++        return stock<u32(u32, i32, u32, u32, u32)>(OPXY_STOCK(8d5ac4d8))(player, delta, 1, 1, 0);
 +    }
 +    i32 next = static_cast<i32>(word(player + kPositionOffset)) + delta;
 +    const u8 sig = signature();
 +    const u32 track = byte(player + kTrackOffset);
 +    if (active(sig) && track < kTracks) {
 +        next = jumpPosition(next, sig);
-+        const i32 loop = static_cast<i32>(stock<u32(u32)>(kRawLength)(track) * kStepUnits);
++        const i32 loop =
++            static_cast<i32>(stock<u32(u32)>(OPXY_STOCK(8d586800))(track) * kStepUnits);
 +        if (loop > 0 && next >= loop) {
 +            next = loop;
 +        }
 +    }
-+    return stock<u32(u32, i32, u32, u32, u32)>(kTrigger)(player, next, 1, 1, 0);
++    return stock<u32(u32, i32, u32, u32, u32)>(OPXY_STOCK(8d5ac4d8))(player, next, 1, 1, 0);
 +}
 +
 +} // namespace
@@ -255,7 +248,7 @@ index 00000000..5ca24d56
 +/// @return Stock's scale, or 1/2 for 5/4 and 12/8 when the track still has 1/1.
 +u32 scale(u32 track)
 +{
-+    const u8 original = static_cast<u8>(stock<u32(u32)>(kScale)(track));
++    const u8 original = static_cast<u8>(stock<u32(u32)>(OPXY_STOCK(8d586b50))(track));
 +    return effectiveScale(original, signature());
 +}
 +
@@ -266,7 +259,7 @@ index 00000000..5ca24d56
 +{
 +    const u32 address = static_cast<u32>(reinterpret_cast<Address>(trackClock));
 +    const u32 track = byte(address + kTrackOffset);
-+    auto* source = stock<notes::Container*(u32, u32)>(kNotes)(track, 0);
++    auto* source = stock<notes::Container*(u32, u32)>(OPXY_STOCK(8d5875c8))(track, 0);
 +    if (!source) {
 +        return source;
 +    }
@@ -325,10 +318,10 @@ index 00000000..5ca24d56
 +}
 diff --git a/sdk/platform/opxy-1.2.1/player/OddMeter.hpp b/sdk/platform/opxy-1.2.1/player/OddMeter.hpp
 new file mode 100644
-index 00000000..fe4df7fc
+index 00000000..41dd9c2e
 --- /dev/null
 +++ b/sdk/platform/opxy-1.2.1/player/OddMeter.hpp
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,192 @@
 +/// @file
 +// Drop steps in odd meter (OddMeter.cpp, docs/extensions.md): the live project's time signature
 +// selects how many of stock's 16 steps a bar plays. The playback position jumps from the last
@@ -339,6 +332,7 @@ index 00000000..fe4df7fc
 +
 +#include <opxy/core/Types.hpp>
 +
++#include "../runtime/StockSymbol.hpp"
 +#include "NoteContainer.hpp"
 +
 +namespace opxy {
@@ -346,7 +340,7 @@ index 00000000..fe4df7fc
 +namespace odd_meter {
 +
 +/// Live project header; stock's getter 8d584418 reads the time signature at +0x1f.
-+constexpr u32 kProject = 0x840a0524;
++OPXY_STOCK_AT(kProject, 840a0524);
 +/// Offset of the live project's time signature byte.
 +constexpr u32 kTimeSignatureOffset = 0x1f;
 +/// Low nibble mask of the time signature byte.
@@ -798,7 +792,7 @@ index 00000000..dda57944
 +                p['symbol'] == symbol and p['call'] is call and p['file_offset'] == offset,
 +                'odd_meter edit differs at %#x' % address)
 diff --git a/tooling/platform_files.py b/tooling/platform_files.py
-index 448ca101..365a1344 100644
+index 17e37801..620dbab3 100644
 --- a/tooling/platform_files.py
 +++ b/tooling/platform_files.py
 @@ -53,7 +53,8 @@ DOMAINS = {
