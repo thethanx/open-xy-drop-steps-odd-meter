@@ -1,8 +1,9 @@
 # Drop steps in odd meter
 
-A settings extension: only `extension.json`, declaring the SDK's `odd_meter`
-capability. It links one small GUI/sequencer unit, `odd_meter`, and no machine
-code. It does not depend on the Launchpad extension.
+A settings extension: its folder `drop_steps_odd_meter/` holds only
+`extension.json`, declaring the SDK's `odd_meter` capability. It links one small
+GUI/sequencer unit, `odd_meter`, and no machine code. It does not depend on the
+Launchpad extension.
 
 Stock's sequencer always runs a 16-step bar. This extension makes each bar play
 only its first steps for the project's time signature:
@@ -23,10 +24,8 @@ step 13 does not play, and a note at step 17 (bar 2, step 1) plays at the start
 of bar 2. A multi-bar pattern loops after the last played step of its last bar.
 
 Playback only: project and pattern bytes stay in stock's 16-step layout. The
-extension reads the low nibble of byte `0x1f` of the live project header (stock
-getter `8d584418`; time signature 0 = 3/4, 1 = 4/4, 2 = 5/4, 3 = 6/8, 4 = 7/8,
-5 = 12/8). The same field is byte `0x1c` in a serialized `.xy`. In 4/4, or with
-no project or an unknown signature, it does nothing.
+extension reads the live project's time signature (3/4, 4/4, 5/4, 6/8, 7/8 or
+12/8). In 4/4, or with no project or an unknown signature, it does nothing.
 
 For 5/4 and 12/8, when a track still has stock's default 1/1 track scale, the
 extension uses 1/2 scale so the shortened bar keeps its full duration. A track
@@ -42,24 +41,26 @@ Until this extension is in the Open-XY catalog, add it to a build with the SDK's
 
 ```sh
 git clone --branch odd-meter https://github.com/thethanx/open-xy.git
-python open-xy/sdk.py build --machine <folder> ... --extension <path-to-this-repo> --stock-os <stock os.ldr> --out <dir>
+python open-xy/sdk.py build --machine <folder> ... --extension <path-to-this-repo>/drop_steps_odd_meter --stock-os <stock os.ldr> --out <dir>
 ```
 
-The branch is based on `staging` `ab8dcf00`. If you already have that commit
+The branch is based on `staging` `c03edbc6`. If you already have that commit
 checked out, apply the patch instead:
 
 ```sh
 git -C open-xy apply <path>/integration/sdk-staging.patch
-python open-xy/sdk.py build --machine <folder> ... --extension <path-to-this-repo> --stock-os <stock os.ldr> --out <dir>
+python open-xy/sdk.py build --machine <folder> ... --extension <path-to-this-repo>/drop_steps_odd_meter --stock-os <stock os.ldr> --out <dir>
 ```
 
 ## Contents
 
-- `extension.json`: the settings extension, which declares `odd_meter`.
+- `drop_steps_odd_meter/extension.json`: the settings extension, which declares
+  `odd_meter`.
 - `integration/sdk-staging.patch`: the SDK capability: the `odd_meter` unit
   (`sdk/platform/opxy-1.2.1/player/OddMeter.hpp`, `OddMeter.cpp`), its 9
   profile hooks, the profile audit (`tooling/odd_meter.py`), the host tests
   (`tests/test_odd_meter.py`, `tests/fixtures/odd_meter.cpp`), and the registry,
   builder, test and documentation lines that register it.
+- `LICENSE`: the MIT license.
 
 Needs OS 1.2.1 only. The profile hooks match the stock OS 1.2.1 bytes.
