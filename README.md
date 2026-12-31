@@ -32,19 +32,21 @@ For 5/4 and 12/8, when a track still has stock's default 1/1 track scale, the
 extension uses 1/2 scale so the shortened bar keeps its full duration. A track
 scale you set yourself is kept. 3/4, 6/8 and 7/8 use stock's sixteenth-note steps.
 
-Select it in the builder's Extensions step, or build it beside your machines:
-
-```sh
-python ../open-xy/sdk.py build --machine <folder> ... --extension extensions/drop_steps_odd_meter --stock-os <stock os.ldr> --out <dir>
-```
-
 `odd_meter` is a build capability, so `sdk.py settings apply` cannot add it to an
 existing image. Needs the SDK's `odd_meter` capability. OS 1.2.1 only.
 
 ## Use it
 
-This repository is the extension. Its capability code is an SDK patch against
-Open-XY `staging` at commit `6a70c051`:
+This repository is the extension. Its SDK capability code is on the
+[`odd-meter` branch](https://github.com/thethanx/open-xy/tree/odd-meter) of the
+Open-XY fork, based on `staging` `ab8dcf00`:
+
+```sh
+git clone --branch odd-meter https://github.com/thethanx/open-xy.git
+python open-xy/sdk.py build --machine <folder> ... --extension . --stock-os <stock os.ldr> --out <dir>
+```
+
+If you already have that `staging` commit checked out, apply the patch instead:
 
 ```sh
 git -C open-xy apply <path>/integration/sdk-staging.patch
@@ -52,7 +54,7 @@ python open-xy/sdk.py build --machine <folder> ... --extension <path> --stock-os
 ```
 
 You can also select this folder in the builder's Extensions step after the
-patch is in the SDK checkout.
+branch or patch is in the SDK checkout.
 
 ## Contents
 

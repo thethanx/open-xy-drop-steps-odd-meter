@@ -1,58 +1,61 @@
 diff --git a/builder/core.mjs b/builder/core.mjs
-index 647db188..2acafa15 100644
+index 16c584d7..5007e962 100644
 --- a/builder/core.mjs
 +++ b/builder/core.mjs
-@@ -11,7 +11,7 @@ export const selectArtwork = Graphics.selectArtwork;
+@@ -11,9 +11,8 @@ export const selectArtwork = Graphics.selectArtwork;
  // The init preset's authored settings, shared with tooling.adapters.default_preset
  // (write_builder inlines this same file's content for the offline export).
  import DEFAULT_PRESET_TEMPLATE from '../tooling/default_preset.json' with { type: 'json' };
--export const PROFILE_SHA256 = '753ee24b9d492ec3a70d3712d5f0f773e0a74e39f7dc88cb695018539d48126e';
-+export const PROFILE_SHA256 = 'ac3de5b53ee54dac1c1a802995752cd389f474ccba778a4d8377d13a2574486b';
- export function requireThat(ok, message) { if (!ok) throw new Error(message); }
+-export const PROFILE_SHA256 = '9988615227bf3b6e10d58a0b2b03478018e70e97679d0088999e4ea9b602a794';
+-export const FULL_MEMORY_MAP_SHA256 = 'b22be6b02a05ea1a94048205ea66ed44af05f503f9b22505628e83e89319ae44';
+-export function requireThat(ok, message) { if (!ok) throw new Error(message); }
++export const PROFILE_SHA256 = '000122698577b5a8d7287f043c41ce541faf0e199f178bafff114f51944c5e3b';
++export const FULL_MEMORY_MAP_SHA256 = 'b22be6b02a05ea1a94048205ea66ed44af05f503f9b22505628e83e89319ae44';export function requireThat(ok, message) { if (!ok) throw new Error(message); }
  const check = requireThat;
  const utf8 = new TextEncoder();
+ const decoder = new TextDecoder('utf-8', {fatal: true});
 diff --git a/docs/extensions.md b/docs/extensions.md
-index 8b03fc85..4c3a6ec5 100644
+index dcd73ff6..9921a967 100644
 --- a/docs/extensions.md
 +++ b/docs/extensions.md
-@@ -352,6 +352,7 @@ value (one without a value chooses the default); a capability without a setting,
- | `hot_code` | | Copies the stock code regions of the collection's plan into L1 code memory and links each machine's audio code first ([CPU capabilities](cpu-capabilities.md#hot_code)). Experimental, never measured on a device; a build capability: `sdk.py build` and the builder (with the SDK's shipped plan for `cpu`, otherwise the collection's plan or the shipped one; a build that cannot apply it stops), never `settings apply`. |
+@@ -358,6 +358,7 @@ value (one without a value chooses the default); a capability without a setting,
  | `fast_memory` | | Stock's mix buses and engine state in L1 data memory instead of cached DDR ([CPU capabilities](cpu-capabilities.md#fast_memory)). Experimental; a build capability: chosen by `sdk.py build` or the builder, never by `settings apply`. |
  | `aux_brain` | | The Brain also transposes and snaps the notes of the MIDI and CV aux tracks, as it does an instrument track's: sequenced steps, keys and MIDI in, at each note's start ([Aux Brain](#aux-brain)). A build capability: `sdk.py build` or the builder, never `settings apply`. |
+ | `dev_tools` | | A computer reads the screen and state, presses keys and selects patterns over USB MIDI ([developer tools](dev-tools.md)). A build capability for developers: `sdk.py build` or a personal kit, never a published one or `settings apply`. |
 +| `odd_meter` | | Drops the unused steps of each 16-step bar in non-4/4 projects so every bar plays only its first steps: 12 steps in 3/4, 6/8 and 12/8, 10 in 5/4, 14 in 7/8; 4/4 keeps 16. Notes in dropped steps do not play, and the playback position jumps from the last played step of a bar to the next bar's step 1. 5/4 and 12/8 use stock's 1/2 track scale when the track still has the default 1/1 scale. Playback only; project bytes stay unchanged. A build capability: `sdk.py build` or the builder, never `settings apply`. |
  | `fast_helpers` | | The faster fill, copy and divide routines every native machine calls ([CPU capabilities](cpu-capabilities.md#fast_helpers)): on, the build links hand-written versions in place of the plain ones. Experimental; a build capability with no image site: chosen by `sdk.py build` or the builder, never by `settings apply`, and `settings show` cannot read it. |
  
  `python sdk.py settings show --image os.ldr` lists the capabilities an OS image
 diff --git a/profiles/extensions.json b/profiles/extensions.json
-index 41a2a7bf..3ea849b4 100644
+index 31576a4d..298dd9eb 100644
 --- a/profiles/extensions.json
 +++ b/profiles/extensions.json
-@@ -18,6 +18,7 @@
-     "block_trims": {"build": true},
+@@ -19,6 +19,7 @@
      "output_slack": {"build": true},
      "aux_brain": {"build": true},
+     "dev_tools": {"build": true, "development": true},
 +    "odd_meter": {"build": true},
      "fast_helpers": {"build": true, "units": ["divide", "memory"]},
      "pitch_constants": {"build": true},
      "hot_code": {"build": true, "step": true},
 diff --git a/profiles/opxy-1.2.1.json b/profiles/opxy-1.2.1.json
-index 52af9e84..b5374e88 100644
+index 76cf8d6d..9e625981 100644
 --- a/profiles/opxy-1.2.1.json
 +++ b/profiles/opxy-1.2.1.json
-@@ -420,6 +420,9 @@
-     ],
-     "l2_data": [
-       "l2_data"
+@@ -467,6 +467,9 @@
+     "lfo_board": [
+       "multi_lfo",
+       "loadable"
 +    ],
 +    "odd_meter": [
 +      "odd_meter"
      ]
    },
    "patches": [
-@@ -5686,6 +5689,96 @@
-       "symbol": "sdk_tone_pitch",
-       "call": true,
-       "service": "tone_voices"
+@@ -6371,6 +6374,96 @@
+       "symbol": "sdk_page_turn",
+       "call": false,
+       "service": "multi_lfo"
 +    },
 +    {
 +      "kind": "hook",
@@ -686,43 +689,41 @@ index 00000000..e740aee1
 +if __name__ == '__main__':
 +    unittest.main()
 diff --git a/tests/test_pipeline.py b/tests/test_pipeline.py
-index 7e754bf4..32182124 100644
+index 172dbccd..653699fe 100644
 --- a/tests/test_pipeline.py
 +++ b/tests/test_pipeline.py
-@@ -114,7 +114,7 @@ class Services(unittest.TestCase):
+@@ -115,7 +115,7 @@ class Services(unittest.TestCase):
                                            ('checkpoint', 'checkpoint_control', 'control', 'aux', 'players', 'master_filter', 'aux_menu', 'motion_runtime', 'input_monitor', 'input_audio', 'input_overlay', 'live_input', 'mixer', 'drum_sends', 'track_stage', 'drum_locks',
                                             'drumline', 'synth_shift', 'played_pad', 'idle', 'block_trims',
-                                            'output_slack', 'late_blocks', 'aux_brain', 'kit_controls', 'amp_envelope', 'track_envelope', 'device_identity',
--                                           'telemetry', 'sample_studio', 'master_bus', 'track_instrument', 'player_lifecycle', 'player_buttons', 'player_project', 'player_loops', 'player_global', 'player_source', 'tone_pitch', 'tone_voices', 'rom_float', 'l2_loader', 'fast_memory')])
-+                                           'telemetry', 'sample_studio', 'master_bus', 'track_instrument', 'player_lifecycle', 'player_buttons', 'player_project', 'player_loops', 'player_global', 'player_source', 'tone_pitch', 'tone_voices', 'rom_float', 'l2_loader', 'fast_memory', 'odd_meter')])
+                                            'output_slack', 'late_blocks', 'site_switch', 'dev_tools', 'multi_lfo', 'kit_controls', 'amp_envelope', 'track_envelope', 'device_identity',
+-                                           'telemetry', 'sample_studio', 'master_bus', 'track_instrument', 'player_lifecycle', 'player_buttons', 'player_project', 'player_loops', 'player_global', 'player_source', 'tone_pitch', 'tone_voices', 'rom_float', 'l2_loader', 'fast_memory', 'full_memory', 'loadable', 'tape')])
++                                           'telemetry', 'sample_studio', 'master_bus', 'track_instrument', 'player_lifecycle', 'player_buttons', 'player_project', 'player_loops', 'player_global', 'player_source', 'tone_pitch', 'tone_voices', 'rom_float', 'l2_loader', 'fast_memory', 'full_memory', 'loadable', 'tape', 'odd_meter')])
          self.assertEqual(active_services(profile, ['drum', 'kitControls']), {'samples', 'octaves', 'drums', 'kit_controls'})
          self.assertEqual(active_services(profile, ['drum', 'kitControls', 'ampEnvelope']),
                           {'samples', 'octaves', 'drums', 'kit_controls', 'amp_envelope'})
-@@ -137,7 +137,7 @@ class Services(unittest.TestCase):
+@@ -142,7 +142,7 @@ class Services(unittest.TestCase):
          self.assertEqual(steps(paged), [u for u in units if native.UNIT_SERVICES.get(u) not in
                                          ('checkpoint', 'checkpoint_control', 'control', 'aux', 'players', 'master_filter', 'aux_menu', 'motion_runtime', 'input_monitor', 'input_audio', 'input_overlay', 'live_input', 'track_stage', 'synth_shift', 'played_pad',
-                                          'idle', 'block_trims', 'output_slack', 'late_blocks', 'aux_brain', 'kit_controls', 'amp_envelope', 'track_envelope',
--                                         'device_identity', 'telemetry', 'sample_studio', 'master_bus', 'track_instrument', 'player_lifecycle', 'player_buttons', 'player_project', 'player_loops', 'player_global', 'player_source', 'tone_pitch', 'tone_voices', 'rom_float', 'l2_loader', 'fast_memory')])
-+                                         'device_identity', 'telemetry', 'sample_studio', 'master_bus', 'track_instrument', 'player_lifecycle', 'player_buttons', 'player_project', 'player_loops', 'player_global', 'player_source', 'tone_pitch', 'tone_voices', 'rom_float', 'l2_loader', 'fast_memory', 'odd_meter')])
+                                          'idle', 'block_trims', 'output_slack', 'late_blocks', 'site_switch', 'dev_tools', 'multi_lfo', 'kit_controls', 'amp_envelope', 'track_envelope',
+-                                         'device_identity', 'telemetry', 'sample_studio', 'master_bus', 'track_instrument', 'player_lifecycle', 'player_buttons', 'player_project', 'player_loops', 'player_global', 'player_source', 'tone_pitch', 'tone_voices', 'rom_float', 'l2_loader', 'fast_memory', 'full_memory', 'loadable', 'tape')])
++                                         'device_identity', 'telemetry', 'sample_studio', 'master_bus', 'track_instrument', 'player_lifecycle', 'player_buttons', 'player_project', 'player_loops', 'player_global', 'player_source', 'tone_pitch', 'tone_voices', 'rom_float', 'l2_loader', 'fast_memory', 'full_memory', 'loadable', 'tape', 'odd_meter')])
          self.assertEqual(native.subset(paged, paged[:1]).extensions, (page,))
          without = [m for m in machines if m.kind not in ('sample', 'drum')]  # nor any extension
-         self.assertEqual(steps(without), [u for u in units if u not in native.UNIT_SERVICES])
+         self.assertEqual(steps(without), [u for u in units if native.UNIT_SERVICES.get(u) in (None, 'effect_slot')])  # an effect is left
 diff --git a/tooling/native/settings.py b/tooling/native/settings.py
-index c4f196fb..b1dfaa8e 100644
+index 170ceb44..c6461d08 100644
 --- a/tooling/native/settings.py
 +++ b/tooling/native/settings.py
-@@ -2,8 +2,8 @@
+@@ -2,7 +2,7 @@
  import sys
  from pathlib import Path
  from .. import (
--    audio_telemetry, data_moves, extensions, hot_code, knowledge, l2_loader, load_governor, release_floor,
--    rom_float, runtime, stock_limits, stock_tables
-+    audio_telemetry, data_moves, extensions, hot_code, knowledge, l2_loader, load_governor, odd_meter,
-+    release_floor, rom_float, runtime, stock_limits, stock_tables
+-    data_moves, extensions, full_memory, hot_code, knowledge, l2_loader, load_governor, release_floor,
++    data_moves, extensions, full_memory, hot_code, knowledge, l2_loader, load_governor, odd_meter, release_floor,
+     rom_float, runtime, stock_limits, stock_tables
  )
  from ..firmware import active_services, patch_active
- from ..formats import require
-@@ -108,6 +108,7 @@ def configuration(entries=None, layout=None, memory=STANDARD, late=False):
+@@ -119,6 +119,7 @@ def configuration(entries=None, layout=None, memory=STANDARD, late=False, loader
      stock_limits.check_profile(profile)
      release_floor.check_profile(profile, document(ROOT / extensions.PROFILE)['capabilities'])
      load_governor.check_profile(profile, document(ROOT / extensions.PROFILE)['capabilities'])
@@ -731,19 +732,19 @@ index c4f196fb..b1dfaa8e 100644
      l2_loader.check_profile(profile)
      extensions.check_profile(profile)
 diff --git a/tooling/native/units.py b/tooling/native/units.py
-index 4643bd27..47366d9b 100644
+index be1665cf..a1d33402 100644
 --- a/tooling/native/units.py
 +++ b/tooling/native/units.py
-@@ -369,7 +369,7 @@ SDK_UNITS = ('divide', 'sample_kernel', 'memory', 'registration', 'registration_
+@@ -438,7 +438,7 @@ SDK_UNITS = ('divide', 'sample_kernel', 'memory', 'registration', 'registration_
               'telemetry_protocol', 'telemetry_native', 'telemetry_hooks', 'telemetry_registry', 'device_identity',
               'device_identity_hooks', 'sample_studio_host', 'sample_studio_hooks', 'sample_studio_audio', 'master_bus',
               'track_instrument', 'track_instrument_hooks', 'player_lifecycle', 'player_lifecycle_hooks', 'player_buttons', 'player_project', 'player_loops', 'player_global',
 -             'player_source_hooks', 'tone_pitch', 'tone_pitch_hooks', 'tone_voices', 'tone_voices_hooks',
 +             'player_source_hooks', 'tone_pitch', 'tone_pitch_hooks', 'tone_voices', 'tone_voices_hooks', 'odd_meter',
-              rom_float.UNIT, 'l2_loader', 'l2_loader_hooks')
- # SDK units that exist only for a profile service, linked when a machine needs it.
- UNIT_SERVICES = dict.fromkeys(('sample_machines', 'sample_hooks', 'sample_callbacks', 'sample_cache',
-@@ -421,6 +421,10 @@ UNIT_SERVICES.update(dict.fromkeys(('player_lifecycle', 'player_lifecycle_hooks'
+              rom_float.UNIT, 'loadable', 'tape_host',
+              # Last of the units a build links, as a browser kit places them (browser_kit.loader_position).
+              'l2_loader', 'l2_loader_hooks', *full_memory.UNITS)
+@@ -496,6 +496,10 @@ UNIT_SERVICES.update(dict.fromkeys(('player_lifecycle', 'player_lifecycle_hooks'
  # A note player's Shift buttons (SDK 1.39, PlayerButtons.cpp): the queued key dispatch's entry,
  # only with a player declaring shiftButtons.
  UNIT_SERVICES['player_buttons'] = 'player_buttons'
@@ -797,10 +798,10 @@ index 00000000..dda57944
 +                p['symbol'] == symbol and p['call'] is call and p['file_offset'] == offset,
 +                'odd_meter edit differs at %#x' % address)
 diff --git a/tooling/platform_files.py b/tooling/platform_files.py
-index 12fe46a2..2a06fbe0 100644
+index 448ca101..365a1344 100644
 --- a/tooling/platform_files.py
 +++ b/tooling/platform_files.py
-@@ -44,7 +44,8 @@ DOMAINS = {
+@@ -53,7 +53,8 @@ DOMAINS = {
          'PlayerGlobal.cpp',
      ),
      'player': (
